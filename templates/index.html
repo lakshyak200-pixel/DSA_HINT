@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DSA Hint Generator v2.0</title>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    
+    <style>
+        
+        :root {
+            --background: #080c14;
+            --card: #0d1220;
+            --muted-foreground: #64748b;
+            --foreground: #e2e8f4;
+            --input-background: #0a1020;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--background);
+            margin: 0;
+            padding: 40px 16px;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            box-sizing: border-box;
+            position: relative;
+            overflow-x: hidden;
+        }
+
+        .grid-bg {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            background-image: linear-gradient(rgba(59, 130, 246, 0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(59, 130, 246, 0.04) 1px, transparent 1px);
+            background-size: 32px 32px;
+            z-index: -2;
+        }
+
+        .glow-top {
+            position: fixed;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 700px;
+            height: 300px;
+            opacity: 0.25;
+            filter: blur(80px);
+            background: radial-gradient(ellipse, #3b82f6 0%, transparent 70%);
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        .wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 672px; 
+            transition: max-width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .wrapper.expanded {
+            max-width: 1350px; 
+        }
+
+        .split-layout {
+            display: flex;
+            flex-direction: column;
+            gap: 32px; 
+        }
+
+        @media (min-width: 900px) {
+            .split-layout {
+                flex-direction: row;
+                align-items: flex-start; 
+            }
+        }
+
+        .panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            box-shadow: 0 25px 80px rgba(0,0,0,0.6);
+            border-radius: 16px;
+        }
+
+        .right-panel {
+            display: none; 
+        }
+
+        .window-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 16px;
+            background: #0b1019;
+            border: 1px solid rgba(59, 130, 246, 0.18);
+            border-bottom: 1px solid rgba(59, 130, 246, 0.08);
+            border-radius: 16px 16px 0 0;
+        }
+
+        .dots { display: flex; gap: 6px; }
+        .dot { width: 12px; height: 12px; border-radius: 50%; }
+        .dot-r { background: #ef4444; }
+        .dot-y { background: #f59e0b; }
+        .dot-g { background: #22c55e; }
+
+        .window-title { font-family: 'Fira Code', monospace; font-size: 12px; color: var(--muted-foreground); margin-left: 4px; }
+        .window-title span { color: rgba(59, 130, 246, 0.5); }
+        .version-badge { margin-left: auto; font-family: 'Fira Code', monospace; font-size: 12px; color: rgba(59, 130, 246, 0.5); }
+
+        .main-card {
+            background: var(--card);
+            border: 1px solid rgba(59, 130, 246, 0.18);
+            border-top: none;
+            border-radius: 0 0 16px 16px;
+            padding: 24px;
+            box-sizing: border-box;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.03);
+            height: 100%;
+        }
+
+        .app-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
+        .app-title { font-family: 'Fira Code', monospace; color: var(--foreground); font-size: 20px; font-weight: 700; margin: 0 0 4px 0; }
+        .app-subtitle { color: var(--muted-foreground); font-size: 14px; margin: 0; }
+        .status-pill { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 8px; font-size: 12px; font-family: 'Fira Code', monospace; font-weight: 500; background: rgba(34,197,94,0.1); color: #22c55e; border: 1px solid rgba(34,197,94,0.2); }
+        .status-dot { width: 6px; height: 6px; background: #22c55e; border-radius: 50%; }
+
+        .tags-container { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+        .tag-chip { font-family: 'Fira Code', monospace; font-size: 12px; padding: 4px 10px; background: rgba(255,255,255,0.04); color: var(--muted-foreground); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; cursor: pointer; transition: all 0.15s; }
+        .tag-chip.active { background: rgba(59,130,246,0.2); color: #93c5fd; border-color: rgba(59,130,246,0.4); }
+
+        /* Language selector chips */
+        .lang-container { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+        .lang-label { font-family: 'Fira Code', monospace; font-size: 12px; color: var(--muted-foreground); display: flex; align-items: center; margin-right: 4px; }
+        .lang-chip {
+            font-family: 'Fira Code', monospace;
+            font-size: 12px;
+            padding: 6px 14px;
+            background: rgba(255,255,255,0.04);
+            color: var(--muted-foreground);
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .lang-chip:hover { border-color: rgba(59,130,246,0.3); color: #c8d6ef; }
+        .lang-chip.active { background: rgba(59,130,246,0.2); color: #93c5fd; border-color: rgba(59,130,246,0.4); }
+
+        .editor-container { position: relative; margin-bottom: 16px; }
+        .line-numbers { position: absolute; left: 0; top: 0; bottom: 0; width: 40px; background: rgba(59, 130, 246, 0.04); border-right: 1px solid rgba(59, 130, 246, 0.1); border-radius: 12px 0 0 12px; padding: 12px 0; display: flex; flex-direction: column; user-select: none; box-sizing: border-box; overflow: hidden; }
+        .line-no { font-family: 'Fira Code', monospace; font-size: 12px; color: rgba(100,116,139,0.5); text-align: right; padding-right: 8px; line-height: 24px; min-height: 24px; }
+
+        textarea {
+            width: 100%;
+            min-height: 168px;
+            background: var(--input-background);
+            color: #c8d6ef;
+            font-family: 'Fira Code', monospace;
+            font-size: 14px;
+            line-height: 24px;
+            padding: 12px 16px 40px 52px;
+            border: 1.5px solid rgba(59, 130, 246, 0.15);
+            border-radius: 12px;
+            resize: none;
+            box-sizing: border-box;
+            outline: none;
+            transition: border-color 0.2s, box-shadow 0.2s;
+            caret-color: #3b82f6;
+            overflow: hidden;
+        }
+        textarea:focus { border-color: rgba(59,130,246,0.5); box-shadow: 0 0 0 3px rgba(59,130,246,0.1), inset 0 0 30px rgba(59,130,246,0.03); }
+
+        .textarea-footer { position: absolute; bottom: 1.5px; left: 1.5px; right: 1.5px; display: flex; justify-content: space-between; padding: 6px 12px; background: rgba(59,130,246,0.05); border-top: 1px solid rgba(59,130,246,0.08); border-radius: 0 0 12px 12px; pointer-events: none; }
+        .textarea-footer span { font-family: 'Fira Code', monospace; font-size: 12px; color: var(--muted-foreground); opacity: 0.6; }
+
+        .btn-group { display: flex; gap: 12px; }
+        button.action-btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 14px 16px; border-radius: 12px; border: none; color: white; font-weight: 600; font-size: 13px; font-family: 'Fira Code', monospace; cursor: pointer; transition: all 0.2s; }
+        .btn-full { background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 50%, #1e40af 100%); box-shadow: 0 0 0 1px rgba(37,99,235,0.3), 0 6px 20px rgba(37,99,235,0.35); }
+        .btn-full:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 0 0 1px rgba(37,99,235,0.5), 0 8px 30px rgba(37,99,235,0.55); }
+        .btn-quick { background: linear-gradient(135deg, #ea7600 0%, #c2610c 50%, #9a4e10 100%); box-shadow: 0 0 0 1px rgba(234,119,0,0.3), 0 6px 20px rgba(234,119,0,0.3); }
+        .btn-quick:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 0 0 1px rgba(234,119,0,0.5), 0 8px 30px rgba(234,119,0,0.5); }
+        button:disabled { opacity: 0.4; cursor: not-allowed; transform: none !important; }
+
+        /* Output Panel Specifics */
+        .output-card { padding: 0; display: flex; flex-direction: column; }
+        .output-header { display: flex; justify-content: space-between; padding: 12px 24px; border-bottom: 1px solid; font-family: 'Fira Code', monospace; font-size: 13px; font-weight: 500; }
+        
+        .output-body { 
+            padding: 24px; 
+            font-family: 'Fira Code', monospace; 
+            font-size: 14px; 
+            line-height: 1.75; 
+            height: 100%; 
+            box-sizing: border-box; 
+            flex-grow: 1;
+            overflow-y: auto; 
+        }
+        
+        /* Markdown Custom Styles */
+        .output-body h1, .output-body h2, .output-body h3 {
+            margin-top: 24px;
+            margin-bottom: 12px;
+            font-size: 16px;
+            color: var(--foreground);
+        }
+        .output-body h3:first-child { margin-top: 0; }
+        .output-body p { margin-top: 0; margin-bottom: 16px; }
+        .output-body ul { margin-top: 0; padding-left: 20px; }
+        .output-body li { margin-bottom: 8px; }
+        .output-body code {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 13px;
+        }
+
+        /* Dynamic State Colors */
+        .state-full .output-header { background: rgba(59,130,246,0.05); border-color: rgba(59,130,246,0.15); color: #60a5fa; }
+        .state-full .output-body { color: #93c5fd; }
+        .state-full { border-color: rgba(59,130,246,0.18); }
+
+        .state-short .output-header { background: rgba(234,119,0,0.05); border-color: rgba(234,119,0,0.15); color: #fb923c; }
+        .state-short .output-body { color: #fdba74; }
+        .state-short { border-color: rgba(234,119,0,0.18); }
+
+        .state-error .output-header { background: rgba(239,68,68,0.05); border-color: rgba(239,68,68,0.15); color: #f87171; }
+        .state-error .output-body { color: #f87171; }
+        .state-error { border-color: rgba(239,68,68,0.18); }
+
+        .page-footer { display: flex; justify-content: space-between; margin-top: 16px; padding: 0 4px; width: 100%; max-width: 672px; }
+        .page-footer span { font-family: 'Fira Code', monospace; font-size: 12px; color: var(--muted-foreground); opacity: 0.35; }
+
+
+        .page-title {
+            font-family: 'Fira Code', monospace;
+            font-size: 36px;
+            font-weight: 700;
+            margin-bottom: 40px;
+            text-align: center;
+            z-index: 10;
+            background: linear-gradient(135deg, #e2e8f4 0%, #64748b 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 10px 30px rgba(59, 130, 246, 0.2);
+            letter-spacing: -1px;
+        }
+    </style>
+</head>
+<body>
+    
+    <div class="grid-bg"></div>
+    <div class="glow-top"></div>
+<h1 class="page-title">DSA HINT GENERATOR</h1>
+    <div class="wrapper" id="mainWrapper">
+        <div class="split-layout">
+            
+            <div class="panel left-panel">
+                <div class="window-header">
+                    <div class="dots"><span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span></div>
+                </div>
+
+                <div class="main-card">
+                    <div class="app-header">
+                        <div>
+                            <h1 class="app-title">DSA Hint Generator</h1>
+                            <p class="app-subtitle">Paste A Problem · Get A Nudge · Not A Spoiler</p>
+                        </div>
+                        <div class="status-pill"><span class="status-dot"></span> online</div>
+                    </div>
+
+                    <!-- Language Selector -->
+                    <div class="lang-container">
+                        <span class="lang-label">lang:</span>
+                        <div class="lang-chip active" data-lang="Python" onclick="selectLanguage(this, 'Python')">Python</div>
+                        <div class="lang-chip" data-lang="Java" onclick="selectLanguage(this, 'Java')">Java</div>
+                        <div class="lang-chip" data-lang="C++" onclick="selectLanguage(this, 'C++')">C++</div>
+                    </div>
+
+                    <div class="editor-container">
+                        <div class="line-numbers" id="lineNumbersStrip">
+                            <div class="line-no">1</div><div class="line-no">2</div><div class="line-no">3</div><div class="line-no">4</div><div class="line-no">5</div><div class="line-no">6</div>
+                        </div>
+                        <textarea id="problemInput" oninput="updateEditorStats()" placeholder="Paste your problem here..."></textarea>
+                        <div class="textarea-footer">
+                        </div>
+                    </div>
+                    
+                    <div class="btn-group">
+                        <button class="action-btn btn-full" id="btnFull" onclick="fetchHint('full')">Get Full Hint</button>
+                        <button class="action-btn btn-quick" id="btnQuick" onclick="fetchHint('short')">Get Quick Hint</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel right-panel" id="outputWrapper">
+                <div class="window-header">
+                    <div class="dots"><span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span></div>
+                    <span class="window-title">Response</span>
+                </div>
+                
+                <div class="main-card output-card" id="outputCard">
+                    <div class="output-header"><span id="outputTitle">// stdout</span><span>stdout</span></div>
+                    <div class="output-body" id="hintOutput"></div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        let selectedTag = null;
+        let selectedLanguage = 'Python'; // default language
+
+        function toggleTag(element, tag) {
+            document.querySelectorAll('.tag-chip').forEach(chip => chip.classList.remove('active'));
+            if (selectedTag === tag) {
+                selectedTag = null;
+                document.getElementById('activeTagLabel').innerText = '[no tag]';
+            } else {
+                selectedTag = tag;
+                element.classList.add('active');
+                document.getElementById('activeTagLabel').innerText = `[${tag}]`;
+            }
+        }
+
+        // Handles clicking a language chip
+        function selectLanguage(element, lang) {
+            document.querySelectorAll('.lang-chip').forEach(chip => chip.classList.remove('active'));
+            element.classList.add('active');
+            selectedLanguage = lang;
+        }
+
+        function updateEditorStats() {
+            const textarea = document.getElementById('problemInput');
+            const text = textarea.value;
+            
+            textarea.style.height = 'auto';
+            textarea.style.height = textarea.scrollHeight + 'px';
+
+            const rowsThatFit = Math.floor(textarea.clientHeight / 24);
+            const targetLines = Math.max(rowsThatFit, 6); 
+
+            const stripActual = document.getElementById('lineNumbersStrip');
+            stripActual.innerHTML = '';
+            for (let i = 1; i <= targetLines; i++) {
+                const div = document.createElement('div');
+                div.className = 'line-no';
+                div.innerText = i;
+                stripActual.appendChild(div);
+            }
+        }
+
+        async function fetchHint(hintType) {
+            const problem = document.getElementById('problemInput').value;
+            const btnFull = document.getElementById('btnFull');
+            const btnQuick = document.getElementById('btnQuick');
+
+            if (!problem.trim()) {
+                document.getElementById('problemInput').focus();
+                showOutput('error', '// stderr', 'No input detected. Paste a problem statement to continue.');
+                return;
+            }
+
+            btnFull.disabled = true;
+            btnQuick.disabled = true;
+            showOutput(hintType === 'short' ? 'short' : 'full', '// processing...', 'Analyzing algorithm patterns... ▋');
+
+            try {
+                const response = await fetch('/get-hint', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ problem: problem, type: hintType, language: selectedLanguage })
+                });
+                const data = await response.json();
+                
+                if (data.hint) {
+                    showOutput(
+                        hintType === 'short' ? 'short' : 'full', 
+                        hintType === 'short' ? `// quick_hint.${selectedLanguage.toLowerCase()}.out` : `// full_hint.${selectedLanguage.toLowerCase()}.out`, 
+                        data.hint
+                    );
+                } else {
+                    showOutput('error', '// stderr', data.error || 'No hint returned.');
+                }
+            } catch (error) {
+                showOutput('error', '// stderr', 'Error connecting to the backend. Is app.py running?');
+            } finally {
+                btnFull.disabled = false;
+                btnQuick.disabled = false;
+            }
+        }
+
+        function showOutput(stateClass, titleText, bodyText) {
+            const mainWrapper = document.getElementById('mainWrapper'); 
+            const rightPanel = document.getElementById('outputWrapper');   
+            const outputCard = document.getElementById('outputCard');
+            const title = document.getElementById('outputTitle');
+            const body = document.getElementById('hintOutput');
+
+            outputCard.className = `main-card output-card state-${stateClass}`;
+            title.innerText = titleText;
+            
+            body.innerHTML = marked.parse(bodyText);
+            
+            rightPanel.style.display = 'flex';
+            mainWrapper.classList.add('expanded');
+        }
+        // --- KEYBOARD SHORTCUTS & RESET LOGIC ---
+
+        document.addEventListener('keydown', function(e) {
+            const btnFull = document.getElementById('btnFull');
+            if (btnFull.disabled) return;
+
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                e.preventDefault();
+                fetchHint('full');
+            }
+            else if (e.altKey && e.key === 'Enter') {
+                e.preventDefault();
+                fetchHint('short');
+            }
+            else if (e.key === 'Escape') {
+                e.preventDefault();
+                resetApp();
+            }
+        });
+
+        function resetApp() {
+            const textarea = document.getElementById('problemInput');
+            const mainWrapper = document.getElementById('mainWrapper');
+            const rightPanel = document.getElementById('outputWrapper');
+            const outputCard = document.getElementById('outputCard');
+            const outputTitle = document.getElementById('outputTitle');
+            const hintOutput = document.getElementById('hintOutput');
+
+            if (textarea) {
+                textarea.value = '';
+                textarea.focus();
+            }
+
+            updateEditorStats();
+
+            // Actually hide the panel (this was previously toggling a CSS
+            // class that didn't exist, so the empty box stayed visible)
+            if (rightPanel && mainWrapper) {
+                rightPanel.style.display = 'none';
+                mainWrapper.classList.remove('expanded');
+            }
+
+            // Reset the output card back to its default (non-colored) state
+            if (outputCard) {
+                outputCard.className = 'main-card output-card';
+            }
+            if (outputTitle) {
+                outputTitle.innerText = '// stdout';
+            }
+            if (hintOutput) {
+                hintOutput.innerHTML = '';
+            }
+        }
+
+    </script>
+</body>
+</html>
